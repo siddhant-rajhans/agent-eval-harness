@@ -77,7 +77,7 @@ def run_scenario(scenario: Scenario, agent_config: AgentConfig) -> RunTrace:
                     trace.messages.append({"role": "tool", "name": msg.name, "content": msg.content})
 
         trace.total_tokens = _count_tokens(state.get("messages", []))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 (whatever stops the agent, the run counts as crashed)
         trace.error = str(e)
         logger.error("Scenario %s failed: %s", scenario.id, e)
 

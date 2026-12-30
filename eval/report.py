@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from eval.scoring import SuiteScore
@@ -50,8 +49,8 @@ def generate_markdown_report(suite_score: SuiteScore, output_path: Path | None =
         "",
         "## Summary",
         "",
-        f"| Metric | Value |",
-        f"|--------|-------|",
+        "| Metric | Value |",
+        "|--------|-------|",
         f"| Success Rate | {suite_score.success_rate:.1%} |",
         f"| Mean Tool Accuracy | {suite_score.mean_tool_accuracy:.1%} |",
         f"| Mean Efficiency | {suite_score.mean_efficiency:.1%} |",
