@@ -1,6 +1,10 @@
 from pathlib import Path
 
-from eval.scenarios import ExpectedToolCall, Scenario, ScenarioSuite
+from click.testing import CliRunner
+
+from agent import graph
+from agent.cli import cli
+from eval.scenarios import ExpectedToolCall, ScenarioSuite
 from eval.scoring import (
     ScenarioScore,
     SuiteScore,
@@ -22,25 +26,25 @@ class TestToolAccuracy:
     def test_extra_tool_call(self):
         actual = ["lookup_order", "process_refund", "check_inventory"]
         expected = [ExpectedToolCall(name="lookup_order"), ExpectedToolCall(name="process_refund")]
-        acc, prec, rec = compute_tool_accuracy(actual, expected)
+        _, prec, rec = compute_tool_accuracy(actual, expected)
         assert rec == 1.0
         assert prec < 1.0
 
     def test_missing_tool_call(self):
         actual = ["lookup_order"]
         expected = [ExpectedToolCall(name="lookup_order"), ExpectedToolCall(name="process_refund")]
-        acc, prec, rec = compute_tool_accuracy(actual, expected)
+        _, prec, rec = compute_tool_accuracy(actual, expected)
         assert rec == 0.5
         assert prec == 1.0
 
     def test_no_tools_expected_or_called(self):
-        acc, prec, rec = compute_tool_accuracy([], [])
+        acc, _, _ = compute_tool_accuracy([], [])
         assert acc == 1.0
 
     def test_completely_wrong_tools(self):
         actual = ["check_inventory"]
         expected = [ExpectedToolCall(name="process_refund")]
-        acc, prec, rec = compute_tool_accuracy(actual, expected)
+        acc, _, rec = compute_tool_accuracy(actual, expected)
         assert acc == 0.0
         assert rec == 0.0
 
@@ -112,3 +116,36 @@ class TestScenarioSuite:
         easy = suite.filter_by_difficulty("easy")
         assert len(easy) > 0
         assert all(s.difficulty == "easy" for s in easy)
+
+
+class TestCommandLine:
+    """A run that measured nothing must say so instead of printing 0%."""
+
+    SCENARIOS = "scenarios/customer_support.json"
+
+    def test_unknown_tag_is_an_error(self):
+        result = CliRunner().invoke(cli, ["run", "-s", self.SCENARIOS, "--tag", "no-such-tag"])
+        assert result.exit_code == 2
+        assert "no scenario has the tag no-such-tag" in result.output
+
+    def test_crashed_runs_are_an_error(self, monkeypatch, tmp_path):
+        settings = []
+
+        class NoServer:
+            def __init__(self, **kwargs):
+                settings.append(kwargs)
+
+            def bind_tools(self, tools):
+                return self
+
+            def invoke(self, messages):
+                raise ConnectionError("no server at localhost")
+
+        monkeypatch.setattr(graph, "ChatOpenAI", NoServer)
+        monkeypatch.setattr(graph, "_COMPILED_CACHE", {})
+        options = ["--tag", "simple", "--model", "some-model", "--temperature", "0.7", "-o", str(tmp_path)]
+        result = CliRunner().invoke(cli, ["run", "-s", self.SCENARIOS, *options])
+        assert settings == [{"model": "some-model", "temperature": 0.7}]
+        assert result.exit_code == 1
+        assert "runs crashed" in result.output
+        assert "no server at localhost" in result.output

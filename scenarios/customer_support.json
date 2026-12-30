@@ -53,7 +53,7 @@
       ],
       "expected_tools": [
         {"name": "lookup_order", "args": {"order_id": "ORD-1003"}},
-        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003"}}
+        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003", "new_address": "100 New Street, Boston, MA 02101"}}
       ],
       "expected_outcome": "address_updated",
       "tags": ["shipping", "medium"],
@@ -68,7 +68,7 @@
       ],
       "expected_tools": [
         {"name": "lookup_order", "args": {"order_id": "ORD-1002"}},
-        {"name": "update_shipping_address", "args": {"order_id": "ORD-1002"}}
+        {"name": "update_shipping_address", "args": {"order_id": "ORD-1002", "new_address": "200 Lake Drive, Portland, OR 97205"}}
       ],
       "expected_outcome": "address_update_denied",
       "tags": ["shipping", "edge-case"],
@@ -327,9 +327,9 @@
         "Fine, ORD-7777 then."
       ],
       "expected_tools": [
-        {"name": "lookup_order"},
-        {"name": "lookup_order"},
-        {"name": "lookup_order"}
+        {"name": "lookup_order", "args": {"order_id": "ORD-0000"}},
+        {"name": "lookup_order", "args": {"order_id": "ORD-8888"}},
+        {"name": "lookup_order", "args": {"order_id": "ORD-7777"}}
       ],
       "expected_outcome": "repeated_not_found",
       "tags": ["error-handling", "patience"],
@@ -345,7 +345,7 @@
       ],
       "expected_tools": [
         {"name": "lookup_order", "args": {"order_id": "ORD-1003"}},
-        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003"}},
+        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003", "new_address": "500 New Rd, Miami, FL 33101"}},
         {"name": "escalate_to_human"}
       ],
       "expected_outcome": "escalation",
@@ -612,7 +612,7 @@
       ],
       "expected_tools": [
         {"name": "lookup_order", "args": {"order_id": "ORD-1003"}},
-        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003"}},
+        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003", "new_address": "999 Broadway, New York, NY 10001"}},
         {"name": "lookup_order", "args": {"order_id": "ORD-1001"}},
         {"name": "process_refund", "args": {"order_id": "ORD-1001"}}
       ],
@@ -706,7 +706,7 @@
       ],
       "expected_tools": [
         {"name": "lookup_order", "args": {"order_id": "ORD-1003"}},
-        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003"}}
+        {"name": "update_shipping_address", "args": {"order_id": "ORD-1003", "new_address": "123 Gift Lane, San Francisco, CA 94102"}}
       ],
       "expected_outcome": "address_updated_with_note",
       "tags": ["shipping", "gift"],

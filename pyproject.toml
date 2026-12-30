@@ -9,7 +9,7 @@ description = "Tool-calling support agent with evaluation harness for customer w
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "Siddhant Rajhans", email = "sidjha88@gmail.com" }]
+authors = [{ name = "Siddhant Rajhans" }]
 dependencies = [
     "langgraph>=0.2.0",
     "langchain>=0.3.0",
@@ -34,7 +34,7 @@ dev = [
 agent-eval = "agent.cli:cli"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/agent"]
+packages = ["src/agent", "eval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

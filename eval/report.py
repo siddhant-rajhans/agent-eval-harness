@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from eval.scoring import SuiteScore
@@ -50,8 +49,8 @@ def generate_markdown_report(suite_score: SuiteScore, output_path: Path | None =
         "",
         "## Summary",
         "",
-        f"| Metric | Value |",
-        f"|--------|-------|",
+        "| Metric | Value |",
+        "|--------|-------|",
         f"| Success Rate | {suite_score.success_rate:.1%} |",
         f"| Mean Tool Accuracy | {suite_score.mean_tool_accuracy:.1%} |",
         f"| Mean Efficiency | {suite_score.mean_efficiency:.1%} |",
@@ -59,6 +58,7 @@ def generate_markdown_report(suite_score: SuiteScore, output_path: Path | None =
         f"| Mean Cost/Task | ${suite_score.mean_cost:.4f} |",
         f"| Escalation Rate | {suite_score.escalation_rate:.1%} |",
         f"| Scenarios Run | {len(suite_score.scores)} |",
+        f"| Crashed Runs | {suite_score.crashed} |",
         "",
         "## Per-Scenario Results",
         "",
@@ -71,6 +71,12 @@ def generate_markdown_report(suite_score: SuiteScore, output_path: Path | None =
         lines.append(
             f"| {s.scenario_id} | {status} | {s.tool_accuracy:.1%} | {s.efficiency:.1%} | ${s.cost_usd:.4f} |"
         )
+
+    if any(s.failures for s in suite_score.scores):
+        lines.extend(["", "## Why Scenarios Failed", ""])
+        for s in suite_score.scores:
+            if s.failures:
+                lines.append(f"- **{s.scenario_id}**: {'; '.join(s.failures)}")
 
     if any(s.error for s in suite_score.scores):
         lines.extend(["", "## Errors", ""])
