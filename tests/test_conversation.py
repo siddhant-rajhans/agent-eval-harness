@@ -28,26 +28,31 @@ def tool_call(name: str, call_id: str, **args) -> AIMessage:
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
-@pytest.fixture
-def refund_run(monkeypatch):
-    """One refund conversation with two customer messages: look up, answer, refund, answer."""
-    model = ScriptedModel([
-        tool_call("lookup_order", "c1", order_id="ORD-1001"),
-        AIMessage(content="It was delivered. Shall I refund the full $79.99?"),
-        tool_call("process_refund", "c2", order_id="ORD-1001", reason="defective"),
-        AIMessage(content="Your refund is approved."),
-    ])
+def converse(monkeypatch, replies: list[AIMessage], user_messages: list[str]):
+    model = ScriptedModel(replies)
     monkeypatch.setattr(graph, "ChatOpenAI", lambda **kwargs: model)
     monkeypatch.setattr(graph, "_COMPILED_CACHE", {})
     scenario = Scenario(
         id="T-1",
         name="Refund",
         description="",
-        user_messages=["I need a refund for ORD-1001. It broke.", "Yes, refund it."],
+        user_messages=user_messages,
         expected_tools=[],
         expected_outcome="refund_approved",
     )
     return model, run_scenario(scenario, AgentConfig())
+
+
+@pytest.fixture
+def refund_run(monkeypatch):
+    """One refund conversation with two customer messages: look up, answer, refund, answer."""
+    replies = [
+        tool_call("lookup_order", "c1", order_id="ORD-1001"),
+        AIMessage(content="It was delivered. Shall I refund the full $79.99?"),
+        tool_call("process_refund", "c2", order_id="ORD-1001", reason="defective"),
+        AIMessage(content="Your refund is approved."),
+    ]
+    return converse(monkeypatch, replies, ["I need a refund for ORD-1001. It broke.", "Yes, refund it."])
 
 
 def kinds(request: list[tuple[str, str]]) -> list[str]:
@@ -79,3 +84,11 @@ def test_trace_has_every_step_once_and_in_order(refund_run):
     ]
     assert trace.messages[2]["args"] == {"order_id": "ORD-1001"}
     assert '"status":"approved"' in trace.messages[8]["content"]
+
+
+def test_tokens_are_the_servers_count_over_all_requests(monkeypatch):
+    replies = [tool_call("lookup_order", "c1", order_id="ORD-1001"), AIMessage(content="It was delivered.")]
+    for reply, total in zip(replies, (520, 630)):
+        reply.usage_metadata = {"input_tokens": total - 20, "output_tokens": 20, "total_tokens": total}
+    _, trace = converse(monkeypatch, replies, ["Where is ORD-1001?"])
+    assert trace.total_tokens == 1150

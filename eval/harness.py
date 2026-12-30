@@ -11,6 +11,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from agent.config import AgentConfig, EvalConfig
 from agent.graph import build_agent
 from agent.prompts import SYSTEM_PROMPT
+from eval.outcome import differences, expected_calls, replay
 from eval.scenarios import Scenario, ScenarioSuite
 from eval.scoring import (
     ScenarioScore,
@@ -21,8 +22,6 @@ from eval.scoring import (
 )
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_SUCCESS_THRESHOLD = 0.8
 
 
 @dataclass
@@ -36,12 +35,9 @@ class RunTrace:
 
 
 def _count_tokens(messages: list) -> int:
-    # len(content)//4 is the standard offline approximation without a tiktoken dependency
-    total = 0
-    for msg in messages:
-        content = msg.content if hasattr(msg, "content") else str(msg)
-        total += len(content) // 4
-    return total
+    """Tokens over all requests as the server counted them, or a rough guess from the text length."""
+    counted = sum(m.usage_metadata["total_tokens"] for m in messages if isinstance(m, AIMessage) and m.usage_metadata)
+    return counted or sum(len(m.content) // 4 for m in messages)
 
 
 def run_scenario(scenario: Scenario, agent_config: AgentConfig) -> RunTrace:
@@ -91,12 +87,7 @@ def run_scenario(scenario: Scenario, agent_config: AgentConfig) -> RunTrace:
     return trace
 
 
-def score_trace(
-    trace: RunTrace,
-    scenario: Scenario,
-    model: str,
-    success_threshold: float = DEFAULT_SUCCESS_THRESHOLD,
-) -> ScenarioScore:
+def score_trace(trace: RunTrace, scenario: Scenario, model: str) -> ScenarioScore:
     if trace.error:
         return ScenarioScore(
             scenario_id=scenario.id,
@@ -115,18 +106,15 @@ def score_trace(
     accuracy, precision, recall = compute_tool_accuracy(trace.tool_calls, scenario.expected_tools)
     escalated = "escalate_to_human" in trace.tool_calls
 
-    task_success = 1 if recall >= success_threshold else 0
-    if scenario.expected_outcome == "escalation":
-        task_success = 1 if escalated else 0
-    elif scenario.expected_outcome == "refund_approved" and "process_refund" not in trace.tool_calls:
-        task_success = 0
+    calls = [(m["name"], m["args"]) for m in trace.messages if m["role"] == "tool_call"]
+    failures = differences(replay(calls), replay(expected_calls(scenario)))
 
     user_turns = sum(1 for m in trace.messages if m.get("role") == "user")
     efficiency = compute_efficiency(user_turns + len(trace.tool_calls), len(scenario.expected_tools) + len(scenario.user_messages))
 
     return ScenarioScore(
         scenario_id=scenario.id,
-        task_success=task_success,
+        task_success=0 if failures else 1,
         tool_accuracy=accuracy,
         tool_precision=precision,
         tool_recall=recall,
@@ -135,21 +123,16 @@ def score_trace(
         turn_count=user_turns,
         total_tool_calls=len(trace.tool_calls),
         cost_usd=estimate_cost(trace.total_tokens, model),
+        failures=failures,
     )
 
 
 class EvalHarness:
     """Runs a scenario suite against the agent and collects scored results."""
 
-    def __init__(
-        self,
-        agent_config: AgentConfig,
-        eval_config: EvalConfig,
-        success_threshold: float = DEFAULT_SUCCESS_THRESHOLD,
-    ):
+    def __init__(self, agent_config: AgentConfig, eval_config: EvalConfig):
         self.agent_config = agent_config
         self.eval_config = eval_config
-        self.success_threshold = success_threshold
         self.traces: list[RunTrace] = []
         self.suite_score: SuiteScore | None = None
 
@@ -158,7 +141,7 @@ class EvalHarness:
         for scenario in suite.scenarios:
             trace = run_scenario(scenario, self.agent_config)
             self.traces.append(trace)
-            score = score_trace(trace, scenario, self.agent_config.model, self.success_threshold)
+            score = score_trace(trace, scenario, self.agent_config.model)
             scores.append(score)
 
         self.suite_score = SuiteScore(scores=scores)
@@ -176,6 +159,7 @@ class EvalHarness:
                 "total_cost": self.suite_score.total_cost if self.suite_score else 0,
                 "mean_cost": self.suite_score.mean_cost if self.suite_score else 0,
                 "escalation_rate": self.suite_score.escalation_rate if self.suite_score else 0,
+                "crashed": self.suite_score.crashed if self.suite_score else 0,
             },
             "scores": [
                 {
@@ -185,6 +169,7 @@ class EvalHarness:
                     "efficiency": s.efficiency,
                     "cost_usd": s.cost_usd,
                     "error": s.error,
+                    "failures": s.failures,
                 }
                 for s in (self.suite_score.scores if self.suite_score else [])
             ],

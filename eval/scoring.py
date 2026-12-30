@@ -31,6 +31,7 @@ class ScenarioScore:
     total_tool_calls: int
     cost_usd: float
     error: str | None = None
+    failures: list[str] = field(default_factory=list)  # where the end state is wrong, in words
 
     @property
     def composite_score(self) -> float:
@@ -52,6 +53,11 @@ class SuiteScore:
         if not self.scores:
             return 0.0
         return sum(s.task_success for s in self.scores) / len(self.scores)
+
+    @property
+    def crashed(self) -> int:
+        """Runs that ended in an error, such as a server that did not answer. They count as failures."""
+        return sum(1 for s in self.scores if s.error)
 
     @property
     def mean_tool_accuracy(self) -> float:
@@ -125,8 +131,7 @@ def compute_efficiency(turn_count: int, optimal_turns: int | None = None) -> flo
 
 
 def estimate_cost(total_tokens: int, model: str = "gpt-4o-mini") -> float:
-    """Estimate cost from token count. Uses len(content)//4 token approximation
-    (standard for offline eval without a tiktoken dependency)."""
+    """Estimate cost from the token count, at one flat price per model."""
     rate = MODEL_COST_PER_1K.get(model, _DEFAULT_COST_PER_1K)
     cost = (total_tokens / 1000) * rate
     logger.debug("Cost estimate: %d tokens @ %s = $%.6f", total_tokens, model, cost)

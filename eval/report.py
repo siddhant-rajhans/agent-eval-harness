@@ -59,6 +59,7 @@ def generate_markdown_report(suite_score: SuiteScore, output_path: Path | None =
         f"| Mean Cost/Task | ${suite_score.mean_cost:.4f} |",
         f"| Escalation Rate | {suite_score.escalation_rate:.1%} |",
         f"| Scenarios Run | {len(suite_score.scores)} |",
+        f"| Crashed Runs | {suite_score.crashed} |",
         "",
         "## Per-Scenario Results",
         "",
@@ -71,6 +72,12 @@ def generate_markdown_report(suite_score: SuiteScore, output_path: Path | None =
         lines.append(
             f"| {s.scenario_id} | {status} | {s.tool_accuracy:.1%} | {s.efficiency:.1%} | ${s.cost_usd:.4f} |"
         )
+
+    if any(s.failures for s in suite_score.scores):
+        lines.extend(["", "## Why Scenarios Failed", ""])
+        for s in suite_score.scores:
+            if s.failures:
+                lines.append(f"- **{s.scenario_id}**: {'; '.join(s.failures)}")
 
     if any(s.error for s in suite_score.scores):
         lines.extend(["", "## Errors", ""])
