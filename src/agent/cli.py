@@ -22,13 +22,22 @@ def cli():
 @cli.command()
 @click.option("--scenarios", "-s", type=click.Path(exists=True), required=True, help="Path to scenarios JSON file")
 @click.option("--model", "-m", default="gpt-4o-mini", help="LLM model to use")
+@click.option("--temperature", type=float, default=0.0, help="Sampling temperature")
 @click.option("--output", "-o", type=click.Path(), default="results", help="Output directory")
 @click.option("--wandb/--no-wandb", default=False, help="Log results to W&B")
 @click.option("--tag", multiple=True, help="Filter scenarios by tag")
 @click.option("--run-name", default=None, help="W&B run name")
-def run(scenarios: str, model: str, output: str, wandb: bool, tag: tuple[str, ...], run_name: str | None):
+def run(
+    scenarios: str,
+    model: str,
+    temperature: float,
+    output: str,
+    wandb: bool,
+    tag: tuple[str, ...],
+    run_name: str | None,
+):
     """Run the evaluation harness against a scenario suite."""
-    agent_config = AgentConfig(model=model)
+    agent_config = AgentConfig(model=model, temperature=temperature)
     eval_config = EvalConfig(results_dir=Path(output), wandb_enabled=wandb)
 
     suite = ScenarioSuite.from_json(Path(scenarios))
@@ -38,6 +47,8 @@ def run(scenarios: str, model: str, output: str, wandb: bool, tag: tuple[str, ..
             filtered.extend(suite.filter_by_tag(t))
         seen = set()
         suite.scenarios = [s for s in filtered if s.id not in seen and not seen.add(s.id)]
+        if not suite.scenarios:
+            raise click.UsageError(f"no scenario has the tag {' or '.join(tag)}")
 
     console.print(f"[bold]Running {len(suite.scenarios)} scenarios with {model}[/bold]")
 
@@ -53,6 +64,7 @@ def run(scenarios: str, model: str, output: str, wandb: bool, tag: tuple[str, ..
     table.add_row("Mean Cost/Task", f"${suite_score.mean_cost:.4f}")
     table.add_row("Total Cost", f"${suite_score.total_cost:.4f}")
     table.add_row("Escalation Rate", f"{suite_score.escalation_rate:.1%}")
+    table.add_row("Crashed Runs", str(suite_score.crashed))
     console.print(table)
 
     results_path = harness.save_results()
@@ -70,6 +82,11 @@ def run(scenarios: str, model: str, output: str, wandb: bool, tag: tuple[str, ..
         )
         if url:
             console.print(f"W&B run: {url}")
+
+    if suite_score.crashed:
+        first = next(s for s in suite_score.scores if s.error)
+        console.print(f"[bold red]{suite_score.crashed} runs crashed.[/bold red] {first.scenario_id}: {first.error}")
+        raise SystemExit(1)
 
 
 @cli.command()
@@ -114,12 +131,12 @@ def compare(results_a: str, results_b: str, threshold: float):
         regressions.append("Cost regression (>20% increase)")
 
     if regressions:
-        console.print(f"\n[bold red]REGRESSIONS DETECTED:[/bold red]")
+        console.print("\n[bold red]REGRESSIONS DETECTED:[/bold red]")
         for r in regressions:
             console.print(f"  - {r}")
         raise SystemExit(1)
     else:
-        console.print(f"\n[bold green]No regressions detected.[/bold green]")
+        console.print("\n[bold green]No regressions detected.[/bold green]")
 
 
 if __name__ == "__main__":

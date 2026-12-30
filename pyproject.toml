@@ -34,7 +34,7 @@ dev = [
 agent-eval = "agent.cli:cli"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/agent"]
+packages = ["src/agent", "eval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
