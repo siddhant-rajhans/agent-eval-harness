@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph
+from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from pydantic import BaseModel, Field
 
@@ -19,7 +20,9 @@ logger = logging.getLogger(__name__)
 # LangGraph runtime state (messages + control flow). Separate from AgentState
 # in schemas.py, which is the serializable evaluation-facing schema.
 class GraphState(BaseModel):
-    messages: list[BaseMessage] = Field(default_factory=list)
+    # add_messages appends what a step returns. Without it, each step's messages replace the whole
+    # conversation, and the model gets a tool's answer without the request that led to it.
+    messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
     tool_calls_made: list[str] = Field(default_factory=list)
     escalated: bool = False
     turn_count: int = 0

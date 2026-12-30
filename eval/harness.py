@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from agent.config import AgentConfig, EvalConfig
 from agent.graph import build_agent
@@ -63,20 +63,22 @@ def run_scenario(scenario: Scenario, agent_config: AgentConfig) -> RunTrace:
             state["messages"].append(HumanMessage(content=user_msg))
             trace.messages.append({"role": "user", "content": user_msg})
 
-            result = agent.invoke(state)
-            state = result
+            already_seen = len(state["messages"])
 
-            for msg in result.get("messages", []):
+            state = agent.invoke(state)
+
+            # The state holds the whole conversation, so record only what this turn added.
+            for msg in state["messages"][already_seen:]:
                 if isinstance(msg, AIMessage):
                     trace.messages.append({"role": "assistant", "content": msg.content})
-                    if msg.tool_calls:
-                        for tc in msg.tool_calls:
-                            trace.tool_calls.append(tc["name"])
-                            trace.messages.append({
-                                "role": "tool_call",
-                                "name": tc["name"],
-                                "args": tc.get("args", {}),
-                            })
+                    for tc in msg.tool_calls:
+                        trace.messages.append({
+                            "role": "tool_call",
+                            "name": tc["name"],
+                            "args": tc.get("args", {}),
+                        })
+                elif isinstance(msg, ToolMessage):
+                    trace.messages.append({"role": "tool", "name": msg.name, "content": msg.content})
 
         trace.total_tokens = _count_tokens(state.get("messages", []))
     except Exception as e:
